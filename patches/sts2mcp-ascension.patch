@@ -1,0 +1,120 @@
+diff --git a/McpMod.cs b/McpMod.cs
+--- a/McpMod.cs
++++ b/McpMod.cs
+@@ -407,7 +407,10 @@ public static partial class McpMod
+             {
+                 var option = parsed.TryGetValue("option", out var optElem) ? optElem.GetString() ?? "" : "";
+                 var seed = parsed.TryGetValue("seed", out var seedElem) ? seedElem.GetString() : null;
+-                var resultTask = RunOnMainThread(() => ExecuteMenuSelect(option, seed));
++                // Optional: ascension level to start the run at (applied on embark/confirm).
++                int? ascension = parsed.TryGetValue("ascension", out var ascElem)
++                    && ascElem.ValueKind == JsonValueKind.Number ? ascElem.GetInt32() : null;
++                var resultTask = RunOnMainThread(() => ExecuteMenuSelect(option, seed, ascension));
+                 var result = resultTask.GetAwaiter().GetResult();
+                 SendJson(response, result);
+             }
+@@ -505,7 +508,10 @@ public static partial class McpMod
+             {
+                 var option = parsed.TryGetValue("option", out var optElem) ? optElem.GetString() ?? "" : "";
+                 var seed = parsed.TryGetValue("seed", out var seedElem) ? seedElem.GetString() : null;
+-                var resultTask = RunOnMainThread(() => ExecuteMenuSelect(option, seed));
++                // Optional: ascension level to start the run at (applied on embark/confirm).
++                int? ascension = parsed.TryGetValue("ascension", out var ascElem)
++                    && ascElem.ValueKind == JsonValueKind.Number ? ascElem.GetInt32() : null;
++                var resultTask = RunOnMainThread(() => ExecuteMenuSelect(option, seed, ascension));
+                 var result = resultTask.GetAwaiter().GetResult();
+                 SendJson(response, result);
+             }
+diff --git a/McpMod.Actions.cs b/McpMod.Actions.cs
+--- a/McpMod.Actions.cs
++++ b/McpMod.Actions.cs
+@@ -1099,7 +1099,7 @@ public static partial class McpMod
+         return null;
+     }
+ 
+-    internal static Dictionary<string, object?> ExecuteMenuSelect(string option, string? seed = null)
++    internal static Dictionary<string, object?> ExecuteMenuSelect(string option, string? seed = null, int? ascension = null)
+     {
+         option = option.Trim();
+ 
+@@ -1311,7 +1311,7 @@ public static partial class McpMod
+         var charSelect = FindFirst<NCharacterSelectScreen>(tree.Root);
+         if (charSelect != null && IsNodeVisible(charSelect))
+         {
+-            return ExecuteCharacterSelectMenuOption(charSelect, option, seed);
++            return ExecuteCharacterSelectMenuOption(charSelect, option, seed, ascension);
+         }
+ 
+         var profileScreen = FindFirst<NProfileScreen>(tree.Root);
+@@ -1602,7 +1602,8 @@ public static partial class McpMod
+     private static Dictionary<string, object?> ExecuteCharacterSelectMenuOption(
+         NCharacterSelectScreen charSelect,
+         string option,
+-        string? seed)
++        string? seed,
++        int? ascension = null)
+     {
+         if (string.Equals(option, "back", System.StringComparison.OrdinalIgnoreCase))
+         {
+@@ -1658,10 +1659,21 @@ public static partial class McpMod
+                 }
+             }
+ 
++            if (ascension.HasValue)
++            {
++                // The game resets ascension to the character's preferred level whenever a
++                // character is selected, so apply the requested level right before embarking.
++                var ascError = TrySetCharacterSelectAscension(charSelect, ascension.Value);
++                if (ascError != null)
++                    return Error(ascError);
++            }
++
+             var embarkBtn = GetInstanceFieldValue(charSelect, "_embarkButton");
+             if (embarkBtn is NClickableControl embarkClickable && embarkClickable.IsEnabled)
+             {
+                 var msg = string.IsNullOrEmpty(seed) ? "Embarking on run" : $"Embarking on run (seed: {seed})";
++                if (ascension.HasValue)
++                    msg += $" at ascension {ascension.Value}";
+                 embarkClickable.ForceClick();
+                 return new Dictionary<string, object?> { ["status"] = "ok", ["message"] = msg };
+             }
+@@ -1684,6 +1696,39 @@ public static partial class McpMod
+         return Error($"Character '{option}' not found. Available: {string.Join(", ", buttons.Where(b => !b.IsLocked).Select(b => b.Character?.Id.Entry))}");
+     }
+ 
++    // Sets the character select screen's ascension (the panel the player clicks, and the
++    // lobby when there is one) and checks it took. Returns an error message, or null.
++    private static string? TrySetCharacterSelectAscension(NCharacterSelectScreen charSelect, int ascension)
++    {
++        if (ascension < 0)
++            return $"Ascension must be 0 or more (got {ascension})";
++
++        var panel = GetInstanceFieldValue(charSelect, "_ascensionPanel") as NAscensionPanel;
++        var lobby = charSelect.Lobby;
++        if (panel == null && lobby == null)
++            return "Ascension panel not found on the character select screen";
++
++        int max = lobby?.MaxAscension ?? int.MaxValue;
++        if (ascension > max)
++            return $"Ascension {ascension} is not unlocked (max {max})";
++
++        try
++        {
++            panel?.SetAscensionLevel(ascension);
++            if (lobby != null && lobby.Ascension != ascension)
++                lobby.SyncAscensionChange(ascension);
++        }
++        catch (System.Exception ex)
++        {
++            return $"Setting ascension failed: {ex.Message}";
++        }
++
++        int? actual = lobby?.Ascension ?? panel?.Ascension;
++        if (actual != ascension)
++            return $"Ascension did not change (wanted {ascension}, screen shows {actual}); run not started";
++        return null;
++    }
++
+     private static Dictionary<string, object?>? TryHandleQueuedTimelineUnlock(NTimelineScreen timelineScreen)
+     {
+         bool isQueued;

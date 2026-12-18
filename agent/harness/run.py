@@ -32,6 +32,8 @@ def main() -> int:
     p.add_argument("--runs", type=int, default=1)
     p.add_argument("--bot", choices=sorted(BOTS), default="random")
     p.add_argument("--character", default="IRONCLAD")
+    p.add_argument("--ascension", type=int, default=0,
+                   help="ascension to start runs at (default 0); -1 keeps the game's own choice")
     p.add_argument("--seed", type=int, default=None, help="bot RNG seed")
     p.add_argument("--log-dir", type=Path, default=None)
     p.add_argument("--keep-going", action="store_true", help="don't stop when a run gets stuck")
@@ -48,7 +50,8 @@ def main() -> int:
     policy = BOTS[args.bot](seed=args.seed)
     if args.explore > 0:
         policy = Explore(policy, epsilon=args.explore, seed=args.seed)
-    runner = Runner(client, policy, character=args.character, log_dir=log_dir)
+    runner = Runner(client, policy, character=args.character, log_dir=log_dir,
+                    ascension=None if args.ascension < 0 else args.ascension)
     results = runner.play(args.runs, stop_on_stuck=not args.keep_going)
 
     outcomes = Counter(r.outcome for r in results)

@@ -407,7 +407,10 @@ public static partial class McpMod
             {
                 var option = parsed.TryGetValue("option", out var optElem) ? optElem.GetString() ?? "" : "";
                 var seed = parsed.TryGetValue("seed", out var seedElem) ? seedElem.GetString() : null;
-                var resultTask = RunOnMainThread(() => ExecuteMenuSelect(option, seed));
+                // Optional: ascension level to start the run at (applied on embark/confirm).
+                int? ascension = parsed.TryGetValue("ascension", out var ascElem)
+                    && ascElem.ValueKind == JsonValueKind.Number ? ascElem.GetInt32() : null;
+                var resultTask = RunOnMainThread(() => ExecuteMenuSelect(option, seed, ascension));
                 var result = resultTask.GetAwaiter().GetResult();
                 SendJson(response, result);
             }
@@ -505,7 +508,10 @@ public static partial class McpMod
             {
                 var option = parsed.TryGetValue("option", out var optElem) ? optElem.GetString() ?? "" : "";
                 var seed = parsed.TryGetValue("seed", out var seedElem) ? seedElem.GetString() : null;
-                var resultTask = RunOnMainThread(() => ExecuteMenuSelect(option, seed));
+                // Optional: ascension level to start the run at (applied on embark/confirm).
+                int? ascension = parsed.TryGetValue("ascension", out var ascElem)
+                    && ascElem.ValueKind == JsonValueKind.Number ? ascElem.GetInt32() : null;
+                var resultTask = RunOnMainThread(() => ExecuteMenuSelect(option, seed, ascension));
                 var result = resultTask.GetAwaiter().GetResult();
                 SendJson(response, result);
             }

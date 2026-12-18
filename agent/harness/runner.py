@@ -82,10 +82,13 @@ def _option_names(state: State) -> list[str]:
 
 class Runner:
     def __init__(self, client: GameClient, policy: Policy, character: str = "IRONCLAD",
-                 log_dir: Path = Path("logs"), verbose: bool = True):
+                 log_dir: Path = Path("logs"), verbose: bool = True, ascension: int | None = 0):
         self.client = client
         self.policy = policy
         self.character = character.lower()
+        # Ascension to start runs at; None keeps whatever the character select screen shows
+        # (the game defaults to the profile's preferred level, e.g. 10).
+        self.ascension = ascension
         self.log_dir = log_dir
         self.verbose = verbose
 
@@ -127,6 +130,14 @@ class Runner:
             return options[0]
         raise StuckError(f"No usable option on menu screen {screen!r}: {state}")
 
+    def _menu_request(self, state: State, option: str) -> dict:
+        """The menu_select request; embarking from character select carries the ascension."""
+        req = {"action": "menu_select", "option": option}
+        if (self.ascension is not None and state.get("menu_screen") == "character_select"
+                and option in ("embark", "confirm")):
+            req["ascension"] = self.ascension
+        return req
+
     def start_run(self, timeout: float = 120.0) -> State:
         """From wherever the game is (menus), get into a run and return its first state."""
         deadline = time.monotonic() + timeout
@@ -138,7 +149,7 @@ class Runner:
                 self.client.act({"action": "menu_select", "option": "main_menu"})
             elif st == "menu":
                 option = self._menu_action(state, picked_character)
-                res = self.client.act({"action": "menu_select", "option": option})
+                res = self.client.act(self._menu_request(state, option))
                 self._say(f"  menu[{state.get('menu_screen')}] -> {option}: {res.message}")
                 if state.get("menu_screen") == "character_select":
                     # A failed embark means the selection was lost (e.g. after the tutorial prompt).

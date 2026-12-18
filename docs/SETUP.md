@@ -6,7 +6,7 @@ This gets the project from a fresh clone to a bot playing Slay the Spire 2. Wind
 
 The project targets the **newest Slay the Spire 2 version on Steam: v0.115.0** (as of 2026-12-18). The version is shown on the main menu and in `<game folder>\release_info.json`.
 
-**Port status:** the mod in `external/STS2MCP` is ported to **v0.111** so far. The v0.115 port is the current next step (see [00-project-plan.md](00-project-plan.md), *Follow the latest patch*). Until it lands, the build in step 3 may fail or the mod may not load on v0.115; if so, tell the project owner before going further.
+**Port status:** the mod in `external/STS2MCP` is ported to **v0.115** (2026-12-18: builds, and 5-run headless tests played with 0 rejected moves, shop purchases included). If your game is newer, the build in step 3 may fail or the mod may not load; follow the routine below and tell the project owner.
 
 Let Steam keep the game up to date. When a new version comes out:
 
@@ -41,7 +41,7 @@ Always use `.venv\Scripts\python.exe` (or run `.\.venv\Scripts\Activate.ps1` onc
 
 ## 3. Build and install the game mod
 
-The mod ([STS2MCP](https://github.com/Gennadiyev/STS2MCP), MIT) lets Python read the game state and send moves over `http://localhost:15526`. `external/STS2MCP` is upstream commit `55e0648` **plus our fixes**, kept as patch files in `patches/` (`sts2mcp-changes.patch`, the v0.111 port in `sts2mcp-v0.111.patch`, then `movelog`, `actions-idle` and `map-refresh`); the upstream release doesn't work, so build this copy.
+The mod ([STS2MCP](https://github.com/Gennadiyev/STS2MCP), MIT) lets Python read the game state and send moves over `http://localhost:15526`. `external/STS2MCP` is upstream commit `55e0648` **plus our fixes**, kept as patch files in `patches/` (`sts2mcp-changes.patch`, the v0.111 port in `sts2mcp-v0.111.patch`, then `movelog`, `actions-idle`, `map-refresh`, the v0.115 port in `sts2mcp-v0.115.patch`, and `ascension`); the upstream release doesn't work, so build this copy.
 
 Close the game first, then (adjust the path if your Steam library is elsewhere):
 
@@ -66,7 +66,7 @@ Writing into `Program Files` may need an Administrator terminal.
 ## 4. Set up the game
 
 1. Start the game normally from Steam. Accept loading mods if it asks.
-2. Settings: set the language to **English** (the bot reads card text).
+2. Settings: set the language to **English** (the bot reads card text). Runs start at **Ascension 0** whatever the profile last used; pass `--ascension N` to change it.
 3. Create a separate **profile** for the bot (e.g. profile 2) so it doesn't touch your own save, and switch to it.
 4. New profiles must reveal **Timeline** unlocks by hand before Singleplayer is available: open Timeline on the main menu and click through the new unlocks. The bot stops with "manual action needed" whenever a new unlock appears; do the same then.
 5. Leave the game on the main menu.

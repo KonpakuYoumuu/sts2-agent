@@ -167,6 +167,8 @@ def main() -> int:
     p.add_argument("--start-runs", action="store_true",
                    help="start each run from the menus ourselves; the run is played by someone else")
     p.add_argument("--character", default="IRONCLAD")
+    p.add_argument("--ascension", type=int, default=0,
+                   help="with --start-runs: ascension to start runs at (default 0); -1 keeps the game's own choice")
     p.add_argument("--nudge-map", type=float, default=0.0,
                    help="with --start-runs: pick the next map node ourselves when the map is unchanged "
                         "this many seconds (0 = never)")
@@ -177,7 +179,9 @@ def main() -> int:
 
     client = GameClient()
     args.out.mkdir(parents=True, exist_ok=True)
-    starter = Runner(client, None, character=args.character, log_dir=args.out) if args.start_runs else None
+    starter = (Runner(client, None, character=args.character, log_dir=args.out,
+                      ascension=None if args.ascension < 0 else args.ascension)
+               if args.start_runs else None)
     counts = {"victory": 0, "death": 0, "closed": 0}
     while True:
         _wait_for_game(client)

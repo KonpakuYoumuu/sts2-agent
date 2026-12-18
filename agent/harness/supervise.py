@@ -121,7 +121,7 @@ def supervise_recording(args: argparse.Namespace) -> int:
             if recorder is None or recorder.poll() is not None:
                 recorder = subprocess.Popen([sys.executable, "-u", "-m", "agent.harness.record_human",
                                              "--loop", "--start-runs", "--nudge-map", "8", "--nudge-fight", "180",
-                                             "--out", str(args.log_dir)])
+                                             "--ascension", str(args.ascension), "--out", str(args.log_dir)])
             st, last_write = _activity(args.log_dir)
             idle = time.time() - max(last_write, launched)
             limit = args.stall_minutes * 60 if st in COMBAT_TYPES or st == "hand_select" else args.idle_seconds
@@ -172,6 +172,8 @@ def main() -> int:
     p.add_argument("--bot", default="heuristic")
     p.add_argument("--explore", type=float, default=0.0)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--ascension", type=int, default=0,
+                   help="ascension to start runs at (default 0); -1 keeps the game's own choice")
     p.add_argument("--log-dir", type=Path, required=True)
     p.add_argument("--game-dir", type=Path, default=DEFAULT_GAME_DIR)
     p.add_argument("--record", action="store_true",
@@ -215,6 +217,7 @@ def main() -> int:
         # A fresh seed per restart so the bot's random choices don't repeat.
         cmd = [sys.executable, "-u", "-m", "agent.harness.run", "--runs", str(args.runs - len(done)),
                "--bot", args.bot, "--explore", str(args.explore), "--seed", str(args.seed + restarts * 1000),
+               "--ascension", str(args.ascension),
                "--keep-going", "--log-dir", str(args.log_dir)]
         before = len(done)
         subprocess.run(cmd)
