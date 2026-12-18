@@ -4,11 +4,17 @@ This gets the project from a fresh clone to a bot playing Slay the Spire 2. Wind
 
 ## 0. Check the game version first
 
-You need **Slay the Spire 2 on Steam, version v0.107.1**. The version is shown on the main menu and in `<game folder>\release_info.json`.
+The project targets the **newest Slay the Spire 2 version on Steam: v0.115.0** (as of 2026-12-18). The version is shown on the main menu and in `<game folder>\release_info.json`.
 
-The game mod this project uses is only tested on v0.107.1, and upstream reports that **v0.111 breaks it**. If your game is newer, the mod may not load; tell the project owner before going further.
+**Port status:** the mod in `external/STS2MCP` is ported to **v0.111** so far. The v0.115 port is the current next step (see [00-project-plan.md](00-project-plan.md), *Follow the latest patch*). Until it lands, the build in step 3 may fail or the mod may not load on v0.115; if so, tell the project owner before going further.
 
-To stop Steam updating the game behind your back: Steam → Library → right-click Slay the Spire 2 → Properties → Updates → *Only update this game when I launch it*. Then always start the game through this project or with Steam in offline mode.
+Let Steam keep the game up to date. When a new version comes out:
+
+1. Check the new version in `release_info.json` and what changed (e.g. [Spire Codex changelogs](https://spire-codex.com/changelog)).
+2. Rebuild and reinstall the mod (step 3) and run the tests and a short headless run (step 5, `--runs 5`).
+3. If the build or the run fails, port the mod: pull upstream STS2MCP, re-apply our changes from `patches/`, and record the new version here.
+
+Keep logs and models from different game versions apart (e.g. put the version in the `--log-dir` and model folder names) and don't mix versions in one dataset. Recording the version automatically in every log is planned but not built yet.
 
 ## 1. Tools
 
@@ -26,7 +32,7 @@ cd <repository folder>
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cu128
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pytest -q        # should print "31 passed"
+.\.venv\Scripts\python.exe -m pytest -q        # should print "45 passed" (some may be skipped)
 ```
 
 Without an NVIDIA GPU, use `pip install torch` instead of the `cu128` line (CPU only; training takes minutes longer, playing is unaffected).
@@ -35,7 +41,7 @@ Always use `.venv\Scripts\python.exe` (or run `.\.venv\Scripts\Activate.ps1` onc
 
 ## 3. Build and install the game mod
 
-The mod ([STS2MCP](https://github.com/Gennadiyev/STS2MCP), MIT) lets Python read the game state and send moves over `http://localhost:15526`. `external/STS2MCP` is upstream commit `55e0648` **plus our fixes** (listed in `patches/sts2mcp-changes.patch`); the upstream release doesn't work, so build this copy.
+The mod ([STS2MCP](https://github.com/Gennadiyev/STS2MCP), MIT) lets Python read the game state and send moves over `http://localhost:15526`. `external/STS2MCP` is upstream commit `55e0648` **plus our fixes**, kept as patch files in `patches/` (`sts2mcp-changes.patch`, the v0.111 port in `sts2mcp-v0.111.patch`, then `movelog`, `actions-idle` and `map-refresh`); the upstream release doesn't work, so build this copy.
 
 Close the game first, then (adjust the path if your Steam library is elsewhere):
 
