@@ -1,0 +1,188 @@
+diff --git a/McpMod.Actions.cs b/McpMod.Actions.cs
+index 4337672..163c836 100644
+--- a/McpMod.Actions.cs
++++ b/McpMod.Actions.cs
+@@ -366,8 +366,9 @@ public static partial class McpMod
+             var merchUI = NMerchantRoom.Instance;
+             if (merchUI?.Inventory != null && !merchUI.Inventory.IsOpen)
+                 merchUI.OpenInventory();
+-            // v0.107 split the merchant into per-player inventories; take the local one.
+-            inventory = merchantRoom.GetLocalInventory();
++            // v0.107 split the merchant into per-player inventories; v0.115 moved them
++            // from MerchantRoom to RunManager's MerchantSynchronizer. Take the local one.
++            inventory = RunManager.Instance.MerchantSynchronizer?.GetLocalInventory();
+         }
+         else if (player.RunState.CurrentRoom is EventRoom eventRoom
+                  && eventRoom.CanonicalEvent is FakeMerchant
+@@ -417,8 +418,14 @@ public static partial class McpMod
+         if (!entry.EnoughGold)
+             return Error($"Not enough gold (need {entry.Cost}, have {player.Gold})");
+ 
+-        // Fire-and-forget purchase (same path as AutoSlay)
+-        _ = entry.OnTryPurchaseWrapper(inventory);
++        // Fire-and-forget purchase. v0.115 removed OnTryPurchaseWrapper; the shop UI now
++        // buys through MerchantSynchronizer.PurchaseLocalEntry (begin/end purchase + sync).
++        // FakeMerchant registers its inventory with the same synchronizer.
++        var merchantSync = RunManager.Instance.MerchantSynchronizer;
++        if (merchantSync != null)
++            _ = merchantSync.PurchaseLocalEntry(entry);
++        else
++            _ = entry.OnTryPurchaseUnsynchronized(inventory, false);
+ 
+         return new Dictionary<string, object?>
+         {
+diff --git a/McpMod.Compendium.cs b/McpMod.Compendium.cs
+index 74d6316..fd02f8c 100644
+--- a/McpMod.Compendium.cs
++++ b/McpMod.Compendium.cs
+@@ -58,18 +58,9 @@ public static partial class McpMod
+             ["times_lost"] = kv.Value.TimesLost
+         }).ToList();
+ 
+-        var characterStats = progress.CharacterStats.Select(kv => new Dictionary<string, object?>
+-        {
+-            ["id"] = kv.Key.Entry,
+-            ["max_ascension"] = kv.Value.MaxAscension,
+-            ["preferred_ascension"] = kv.Value.PreferredAscension,
+-            ["total_wins"] = kv.Value.TotalWins,
+-            ["total_losses"] = kv.Value.TotalLosses,
+-            ["fastest_win_time"] = kv.Value.FastestWinTime,
+-            ["best_win_streak"] = kv.Value.BestWinStreak,
+-            ["current_win_streak"] = kv.Value.CurrentWinStreak,
+-            ["playtime"] = kv.Value.Playtime
+-        }).ToList();
++        var characterStats = progress.CharacterStats
++            .Select(kv => BuildCharacterStatsEntry(kv.Key.Entry, kv.Value))
++            .ToList();
+ 
+         return new CompendiumSnapshot
+         {
+@@ -92,13 +83,8 @@ public static partial class McpMod
+                 ["total_unlocks"] = progress.TotalUnlocks,
+                 ["current_score"] = progress.CurrentScore,
+                 ["floors_climbed"] = progress.FloorsClimbed,
+-                ["architect_damage"] = progress.ArchitectDamage,
+-                ["total_wins"] = progress.Wins,
+-                ["total_losses"] = progress.Losses,
+-                ["fastest_victory"] = progress.FastestVictory,
+-                ["best_win_streak"] = progress.BestWinStreak,
+-                ["number_of_runs"] = progress.NumberOfRuns
+-            }
++                ["architect_damage"] = progress.ArchitectDamage
++            }.Concat(BuildGlobalWinStats(progress)).ToDictionary(kv => kv.Key, kv => kv.Value)
+         };
+     }
+ 
+diff --git a/McpMod.Profile.cs b/McpMod.Profile.cs
+index d429ba8..63fd28e 100644
+--- a/McpMod.Profile.cs
++++ b/McpMod.Profile.cs
+@@ -222,21 +222,7 @@ public static partial class McpMod
+ 
+         var characters = new List<Dictionary<string, object?>>();
+         foreach (var kv in progress.CharacterStats)
+-        {
+-            var stats = kv.Value;
+-            characters.Add(new Dictionary<string, object?>
+-            {
+-                ["id"] = kv.Key.Entry,
+-                ["max_ascension"] = stats.MaxAscension,
+-                ["preferred_ascension"] = stats.PreferredAscension,
+-                ["total_wins"] = stats.TotalWins,
+-                ["total_losses"] = stats.TotalLosses,
+-                ["fastest_win_time"] = stats.FastestWinTime,
+-                ["best_win_streak"] = stats.BestWinStreak,
+-                ["current_win_streak"] = stats.CurrentWinStreak,
+-                ["playtime"] = stats.Playtime
+-            });
+-        }
++            characters.Add(BuildCharacterStatsEntry(kv.Key.Entry, kv.Value));
+         result["characters"] = characters;
+ 
+         var cards = new List<Dictionary<string, object?>>();
+@@ -359,12 +345,66 @@ public static partial class McpMod
+         result["current_score"] = progress.CurrentScore;
+         result["floors_climbed"] = progress.FloorsClimbed;
+         result["architect_damage"] = progress.ArchitectDamage;
+-        result["total_wins"] = progress.Wins;
+-        result["total_losses"] = progress.Losses;
+-        result["fastest_victory"] = progress.FastestVictory;
+-        result["best_win_streak"] = progress.BestWinStreak;
+-        result["number_of_runs"] = progress.NumberOfRuns;
++        foreach (var kv in BuildGlobalWinStats(progress))
++            result[kv.Key] = kv.Value;
+ 
+         return result;
+     }
++
++    // v0.115 split win/loss stats by game mode (standard, dread, blitz; single- and
++    // multiplayer). The flat keys keep their old names and come from singleplayer
++    // standard mode; "by_mode" has all of them.
++    private static Dictionary<string, object?>? BuildModeStats(CharacterModeStats? s) =>
++        s == null ? null : new Dictionary<string, object?>
++        {
++            ["total_wins"] = s.TotalWins,
++            ["total_losses"] = s.TotalLosses,
++            ["fastest_win_time"] = s.FastestWinTime,
++            ["best_win_streak"] = s.BestWinStreak,
++            ["current_win_streak"] = s.CurrentWinStreak
++        };
++
++    internal static Dictionary<string, object?> BuildCharacterStatsEntry(string id, CharacterStats stats)
++    {
++        var standard = stats.StandardStats;
++        return new Dictionary<string, object?>
++        {
++            ["id"] = id,
++            ["max_ascension"] = stats.MaxAscension,
++            ["preferred_ascension"] = stats.PreferredAscension,
++            ["highest_ascension_won"] = stats.HighestAscensionWon,
++            ["total_wins"] = standard?.TotalWins,
++            ["total_losses"] = standard?.TotalLosses,
++            ["fastest_win_time"] = standard?.FastestWinTime,
++            ["best_win_streak"] = standard?.BestWinStreak,
++            ["current_win_streak"] = standard?.CurrentWinStreak,
++            ["playtime"] = stats.Playtime,
++            ["by_mode"] = new Dictionary<string, object?>
++            {
++                ["standard"] = BuildModeStats(stats.StandardStats),
++                ["standard_multiplayer"] = BuildModeStats(stats.StandardStatsMultiplayer),
++                ["dread"] = BuildModeStats(stats.DreadStats),
++                ["dread_multiplayer"] = BuildModeStats(stats.DreadStatsMultiplayer),
++                ["blitz"] = BuildModeStats(stats.BlitzStats),
++                ["blitz_multiplayer"] = BuildModeStats(stats.BlitzStatsMultiplayer)
++            }
++        };
++    }
++
++    // v0.115 removed ProgressState.Wins/Losses/NumberOfRuns/FastestVictory/BestWinStreak.
++    // Totals come from the new GetTotalNumberOf*() methods; fastest victory and best
++    // streak are taken over all characters' singleplayer standard-mode stats.
++    internal static Dictionary<string, object?> BuildGlobalWinStats(ProgressState progress)
++    {
++        var standard = progress.CharacterStats.Values.Select(c => c.StandardStats).Where(s => s != null).ToList();
++        var fastest = standard.Select(s => s!.FastestWinTime).Where(t => t > 0).DefaultIfEmpty(0).Min();
++        return new Dictionary<string, object?>
++        {
++            ["total_wins"] = progress.GetTotalNumberOfWins(),
++            ["total_losses"] = progress.GetTotalNumberOfLosses(),
++            ["number_of_runs"] = progress.GetTotalNumberOfRuns(),
++            ["fastest_victory"] = fastest > 0 ? fastest : null,
++            ["best_win_streak"] = standard.Select(s => s!.BestWinStreak).DefaultIfEmpty(0).Max()
++        };
++    }
+ }
+diff --git a/McpMod.StateBuilder.cs b/McpMod.StateBuilder.cs
+index 18237c2..d350931 100644
+--- a/McpMod.StateBuilder.cs
++++ b/McpMod.StateBuilder.cs
+@@ -1574,7 +1574,8 @@ public static partial class McpMod
+     {
+         var state = new Dictionary<string, object?>();
+ 
+-        var inventory = merchantRoom.GetLocalInventory();
++        // v0.115 moved per-player inventories from MerchantRoom to MerchantSynchronizer.
++        var inventory = RunManager.Instance.MerchantSynchronizer?.GetLocalInventory();
+         if (inventory == null)
+         {
+             state["items"] = new List<Dictionary<string, object?>>();

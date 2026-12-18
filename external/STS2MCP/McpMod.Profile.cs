@@ -222,21 +222,7 @@ public static partial class McpMod
 
         var characters = new List<Dictionary<string, object?>>();
         foreach (var kv in progress.CharacterStats)
-        {
-            var stats = kv.Value;
-            characters.Add(new Dictionary<string, object?>
-            {
-                ["id"] = kv.Key.Entry,
-                ["max_ascension"] = stats.MaxAscension,
-                ["preferred_ascension"] = stats.PreferredAscension,
-                ["total_wins"] = stats.TotalWins,
-                ["total_losses"] = stats.TotalLosses,
-                ["fastest_win_time"] = stats.FastestWinTime,
-                ["best_win_streak"] = stats.BestWinStreak,
-                ["current_win_streak"] = stats.CurrentWinStreak,
-                ["playtime"] = stats.Playtime
-            });
-        }
+            characters.Add(BuildCharacterStatsEntry(kv.Key.Entry, kv.Value));
         result["characters"] = characters;
 
         var cards = new List<Dictionary<string, object?>>();
@@ -359,12 +345,66 @@ public static partial class McpMod
         result["current_score"] = progress.CurrentScore;
         result["floors_climbed"] = progress.FloorsClimbed;
         result["architect_damage"] = progress.ArchitectDamage;
-        result["total_wins"] = progress.Wins;
-        result["total_losses"] = progress.Losses;
-        result["fastest_victory"] = progress.FastestVictory;
-        result["best_win_streak"] = progress.BestWinStreak;
-        result["number_of_runs"] = progress.NumberOfRuns;
+        foreach (var kv in BuildGlobalWinStats(progress))
+            result[kv.Key] = kv.Value;
 
         return result;
+    }
+
+    // v0.115 split win/loss stats by game mode (standard, dread, blitz; single- and
+    // multiplayer). The flat keys keep their old names and come from singleplayer
+    // standard mode; "by_mode" has all of them.
+    private static Dictionary<string, object?>? BuildModeStats(CharacterModeStats? s) =>
+        s == null ? null : new Dictionary<string, object?>
+        {
+            ["total_wins"] = s.TotalWins,
+            ["total_losses"] = s.TotalLosses,
+            ["fastest_win_time"] = s.FastestWinTime,
+            ["best_win_streak"] = s.BestWinStreak,
+            ["current_win_streak"] = s.CurrentWinStreak
+        };
+
+    internal static Dictionary<string, object?> BuildCharacterStatsEntry(string id, CharacterStats stats)
+    {
+        var standard = stats.StandardStats;
+        return new Dictionary<string, object?>
+        {
+            ["id"] = id,
+            ["max_ascension"] = stats.MaxAscension,
+            ["preferred_ascension"] = stats.PreferredAscension,
+            ["highest_ascension_won"] = stats.HighestAscensionWon,
+            ["total_wins"] = standard?.TotalWins,
+            ["total_losses"] = standard?.TotalLosses,
+            ["fastest_win_time"] = standard?.FastestWinTime,
+            ["best_win_streak"] = standard?.BestWinStreak,
+            ["current_win_streak"] = standard?.CurrentWinStreak,
+            ["playtime"] = stats.Playtime,
+            ["by_mode"] = new Dictionary<string, object?>
+            {
+                ["standard"] = BuildModeStats(stats.StandardStats),
+                ["standard_multiplayer"] = BuildModeStats(stats.StandardStatsMultiplayer),
+                ["dread"] = BuildModeStats(stats.DreadStats),
+                ["dread_multiplayer"] = BuildModeStats(stats.DreadStatsMultiplayer),
+                ["blitz"] = BuildModeStats(stats.BlitzStats),
+                ["blitz_multiplayer"] = BuildModeStats(stats.BlitzStatsMultiplayer)
+            }
+        };
+    }
+
+    // v0.115 removed ProgressState.Wins/Losses/NumberOfRuns/FastestVictory/BestWinStreak.
+    // Totals come from the new GetTotalNumberOf*() methods; fastest victory and best
+    // streak are taken over all characters' singleplayer standard-mode stats.
+    internal static Dictionary<string, object?> BuildGlobalWinStats(ProgressState progress)
+    {
+        var standard = progress.CharacterStats.Values.Select(c => c.StandardStats).Where(s => s != null).ToList();
+        var fastest = standard.Select(s => s!.FastestWinTime).Where(t => t > 0).DefaultIfEmpty(0).Min();
+        return new Dictionary<string, object?>
+        {
+            ["total_wins"] = progress.GetTotalNumberOfWins(),
+            ["total_losses"] = progress.GetTotalNumberOfLosses(),
+            ["number_of_runs"] = progress.GetTotalNumberOfRuns(),
+            ["fastest_victory"] = fastest > 0 ? fastest : null,
+            ["best_win_streak"] = standard.Select(s => s!.BestWinStreak).DefaultIfEmpty(0).Max()
+        };
     }
 }

@@ -1574,7 +1574,8 @@ public static partial class McpMod
     {
         var state = new Dictionary<string, object?>();
 
-        var inventory = merchantRoom.GetLocalInventory();
+        // v0.115 moved per-player inventories from MerchantRoom to MerchantSynchronizer.
+        var inventory = RunManager.Instance.MerchantSynchronizer?.GetLocalInventory();
         if (inventory == null)
         {
             state["items"] = new List<Dictionary<string, object?>>();

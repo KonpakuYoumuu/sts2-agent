@@ -58,18 +58,9 @@ public static partial class McpMod
             ["times_lost"] = kv.Value.TimesLost
         }).ToList();
 
-        var characterStats = progress.CharacterStats.Select(kv => new Dictionary<string, object?>
-        {
-            ["id"] = kv.Key.Entry,
-            ["max_ascension"] = kv.Value.MaxAscension,
-            ["preferred_ascension"] = kv.Value.PreferredAscension,
-            ["total_wins"] = kv.Value.TotalWins,
-            ["total_losses"] = kv.Value.TotalLosses,
-            ["fastest_win_time"] = kv.Value.FastestWinTime,
-            ["best_win_streak"] = kv.Value.BestWinStreak,
-            ["current_win_streak"] = kv.Value.CurrentWinStreak,
-            ["playtime"] = kv.Value.Playtime
-        }).ToList();
+        var characterStats = progress.CharacterStats
+            .Select(kv => BuildCharacterStatsEntry(kv.Key.Entry, kv.Value))
+            .ToList();
 
         return new CompendiumSnapshot
         {
@@ -92,13 +83,8 @@ public static partial class McpMod
                 ["total_unlocks"] = progress.TotalUnlocks,
                 ["current_score"] = progress.CurrentScore,
                 ["floors_climbed"] = progress.FloorsClimbed,
-                ["architect_damage"] = progress.ArchitectDamage,
-                ["total_wins"] = progress.Wins,
-                ["total_losses"] = progress.Losses,
-                ["fastest_victory"] = progress.FastestVictory,
-                ["best_win_streak"] = progress.BestWinStreak,
-                ["number_of_runs"] = progress.NumberOfRuns
-            }
+                ["architect_damage"] = progress.ArchitectDamage
+            }.Concat(BuildGlobalWinStats(progress)).ToDictionary(kv => kv.Key, kv => kv.Value)
         };
     }
 
